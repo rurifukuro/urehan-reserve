@@ -16,7 +16,7 @@
   「取り置きを予約する」で `create_reservation` を呼び、**受取番号**を発行・表示する。
 - `/` … slug 無しの案内ページ（個別URLからアクセスする旨）。
 
-## 使う RPC（0019 で新設・0062／0113／0158 で `create_reservation` を差し替え・正は `src/lib/api.ts`）
+## 使う RPC（0019 で新設・0062／0113／0158／0163 で `create_reservation` を差し替え・正は `src/lib/api.ts`）
 
 | RPC | 用途 |
 | --- | --- |
@@ -36,7 +36,7 @@ npm run dev
 ```
 
 `http://localhost:5173/#/r/<slug>` を開く（`<slug>` はレジさぽっ！で公開したページの slug）。
-※ 動作には migration `0019_reservations.sql` が本番 Supabase に適用済みである必要がある。
+※ 動作には migration `0019_reservations.sql`・`0158_reservation_lottery.sql`・`0163_create_reservation_dup_key.sql`（いずれもとれはんっ！側）が本番 Supabase に適用済みである必要がある（Rev290 時点で 3 本とも適用済み）。
 
 ## デプロイ（GitHub Pages）
 

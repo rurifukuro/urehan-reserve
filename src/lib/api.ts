@@ -1,6 +1,6 @@
 import { supabase, isTrustedStorageUrl } from './supabase';
 import type {
-  ReservationPage, ReservedItem, CreateReservationResult,
+  ReservationPage, PageItem, ReservedItem, CreateReservationResult,
   LotteryPublicItem, MyReservation, MyReservationItem, UpdateReservationQtyResult,
 } from './types';
 
@@ -16,7 +16,16 @@ export async function getReservationPage(slug: string): Promise<ReservationPage 
   const closeAt = row.close_at == null ? null : Number(row.close_at);
   return {
     ...row,
-    items: Array.isArray(row.items) ? row.items : [],
+    // 🔴 Rev290（批判的チェック ラウンド4 C4-4）: 要素の形を確かめてから取り込む（key・name が文字列、price が有限の数）。
+    //   形の崩れた要素が 1 つあると、合計の計算（NaN）や key の重複判定がそこで壊れる。崩れた要素だけ落とす。
+    items: Array.isArray(row.items)
+      ? row.items.filter(
+          (it): it is PageItem => !!it && typeof it === 'object'
+            && typeof (it as PageItem).key === 'string' && (it as PageItem).key.length > 0
+            && typeof (it as PageItem).name === 'string'
+            && typeof (it as PageItem).price === 'number' && Number.isFinite((it as PageItem).price),
+        )
+      : [],
     // 🔴 Rev87（ラウンド18・班J 重要 J-1）: **オリジンを検証してから取り込む**。
     //   この配列は anon が書ける列から来る＝任意ドメインを入れられる。`<img src>`（ReservePage.tsx:464,482）
     //   に流れる前の唯一の境界がここ。通す判定はこの 1 箇所に置く（表示側で弾く形にすると、
@@ -66,6 +75,7 @@ export async function createReservation(
     //   ここで '' を送ると「備考あり（中身は空）」に見える経路が1つ増える＝表現を1つに保つ。
     p_buyer_note: buyerNote && buyerNote.trim() ? buyerNote : null,
     // ⚠ 0158（create_reservation v9・9引数）は本番適用済み（とれはんっ！ Rev835）。
+    //   0163（v10・同じ 9 引数＝duplicate_item_key の拒否を追加）も本番適用済み（とれはんっ！ Rev856 時点で未適用は 0114 のみ）。
     p_lottery_keys: lotteryKeys.length > 0 ? lotteryKeys : null,
   });
   // ⚠ デプロイ順序: migration 0062（`p_request_id` 付き）／0113（`p_buyer_note` 付き）を

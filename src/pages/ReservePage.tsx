@@ -401,7 +401,10 @@ export function ReservePage() {
         || msg.includes('lottery_keys_invalid') || msg.includes('lottery_installation_required')
         || msg.includes('lottery_item_in_items') || msg.includes('lottery_not_found')
         || msg.includes('lottery_closed') || msg.includes('lottery_auto_entry')
-        || msg.includes('lottery_already_entered') || msg.includes('lottery_bonus_only');
+        || msg.includes('lottery_already_entered') || msg.includes('lottery_bonus_only')
+        // Rev290（批判的チェック ラウンド4 C4-2）: 0163 の duplicate_item_key・0158/0163 の too_many_items も
+        //   予約行を作る前に raise する（とれはんっ！ 0163:111・0163:283）＝ここに無いと内容が凍結されたままになる。
+        || msg.includes('duplicate_item_key') || msg.includes('too_many_items');
       setContentLocked(!serverRejected);
       // 0158: 抽選の設定が読み込み後に変わった（締切・種類の変更・削除・抽選済み）と分かる拒否では、
       //   抽選だけ読み直して一覧を今の設定に合わせる（チェックの出し分け・送る key の絞り込みが追従する）。
@@ -458,6 +461,13 @@ export function ReservePage() {
         setSubmitError('このブラウザでは抽選に応募するための情報を用意できませんでした。ページを開き直してください。');
       } else if (msg.includes('lottery_keys_invalid')) {
         setSubmitError('抽選の応募内容を送れませんでした。ページを開き直してください。');
+      } else if (msg.includes('duplicate_item_key')) {
+        // Rev290（C4-2）: 同じ商品の行が重なって送られた（0163）。正規の画面からは送らない形＝開き直してもらう。
+        setSubmitError(serverDetail(msg, 'duplicate_item_key',
+          '同じ商品が重なって送られました。ページを開き直してください。'));
+      } else if (msg.includes('too_many_items')) {
+        // Rev290（C4-2）: 商品と抽選の応募の合計行数がサーバーの上限（200）を超えた（0163:282-284）。
+        setSubmitError('一度に送れる商品と抽選の数が多すぎます。数を減らして、もう一度お送りください。');
       } else if (msg.includes('reservation_limit_reached')) {
         setSubmitError('予約が上限に達しました。');
       } else if (msg.includes('reservations closed')) {
@@ -483,7 +493,10 @@ export function ReservePage() {
         clearLastReservation(slug); // Rev12: 取り消した予約の番号は再表示しない
         setCancelled(true);
         setEditing(false);
-        retryMyRes(); // 0158: 抽選の応募も無効になる＝結果の表示を読み直す（「抽選待ち」のまま残さない）
+        // 0158: 取り消し後の最新状態（status）を読み直す。
+        // 🔴 Rev290（C4-1）: 取り消しでは抽選の応募は void にならない（cancel_reservation は status だけ変える。
+        //   void にするのは抽選を引く時＝とれはんっ！ 0168:131-136／0185）。表示側で「抽選待ち」を言い換える（下の lotteryRows）。
+        retryMyRes();
       } else {
         // 🔴 Rev287（批判的チェック ラウンド3 C-3）: false は「受取済み」か「予約が見つからない」
         //   （cancel_reservation は status <> 'collected' の行なら取り消し済みでも true を返す＝とれはんっ！ 0019）。
@@ -499,6 +512,9 @@ export function ReservePage() {
           ? '通信が混み合って応答がありません。少し待ってからもう一度お試しください。'
           : '取り消しに失敗しました。少し待ってからもう一度お試しください。',
       );
+      // 🔴 Rev290（C4-3）: タイムアウトでもサーバー側では取り消しが通っていることがある＝最新の状態を読み直す
+      //   （通っていれば「取り消し済み」の表示に変わる。通っていなければ表示は変わらない）。
+      retryMyRes();
     } finally {
       setCancelling(false);
     }
@@ -629,7 +645,12 @@ export function ReservePage() {
     // 抽選の行（結果つき）。読めないあいだは控えから「応募済み」として出す（結果はまだ分からない）。
     const lotteryRows: { key: string; name: string; kind: MyLotteryEntry['kind']; qty: number; label: string; result: LotteryResult | null }[] =
       live
-        ? live.lottery.map((e) => ({ key: e.key, name: e.name, kind: e.kind, qty: e.qty, label: LOTTERY_RESULT_LABEL[e.result], result: e.result }))
+        ? live.lottery.map((e) => (
+          // 🔴 Rev290（批判的チェック ラウンド4 C4-1）: 取り消した取り置きの応募は、抽選を引くまで pending のまま残る
+          //   （void にするのは抽選の時＝とれはんっ！ 0168:131-136）。「抽選待ち」と出すと当選の見込みがあるように読める。
+          isCancelled && e.result === 'pending'
+            ? { key: e.key, name: e.name, kind: e.kind, qty: e.qty, label: '無効（取り消し済み）', result: 'void' as LotteryResult }
+            : { key: e.key, name: e.name, kind: e.kind, qty: e.qty, label: LOTTERY_RESULT_LABEL[e.result], result: e.result }))
         : orderedLottery.map((e) => ({ key: e.key, name: e.name, kind: e.kind, qty: e.qty, label: '応募済み', result: null }));
     const summaryItems: MyReservationItem[] = live ? live.items : orderedItems;
     const shownTotal = live ? live.total_price : orderedTotal;
@@ -750,7 +771,9 @@ export function ReservePage() {
                   <button className="btn-primary" onClick={onUpdateQty} disabled={updating}>
                     {updating ? '更新中…' : 'この内容で更新'}
                   </button>
-                  <button className="btn-ghost" onClick={() => { setEditing(false); setEditError(null); }} disabled={updating}>
+                  {/* 🔴 Rev290（C4-3）: エラーの後に「やめる」を押したら最新の状態を読み直す（タイムアウトでもサーバー側で
+                      通っていることがある＝手元の個数のまま残さない）。 */}
+                  <button className="btn-ghost" onClick={() => { const hadError = !!editError; setEditing(false); setEditError(null); if (hadError) retryMyRes(); }} disabled={updating}>
                     やめる
                   </button>
                 </>
