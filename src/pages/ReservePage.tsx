@@ -149,7 +149,8 @@ export function ReservePage() {
   const [cancelled, setCancelled] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   // Rev298: 渡し済みの品がある取り置きを取り消したら、受け取っていない当選品だけが外れて「受取済み」へ戻った（とれはんっ！ 側の cancel_reservation）。
-  const [partialCancelled, setPartialCancelled] = useState(false);
+  //   Rev299: voidedPending＝取り消す前に抽選待ち（pending）の応募があった＝それも無効になった（テイトさん決定「無効にする」）。
+  const [partialCancelled, setPartialCancelled] = useState<{ voidedPending: boolean } | null>(null);
   const [password, setPassword] = useState('');
   // 保存されていた受取番号が TTL 超過（＝別イベントで使い回された slug かもしれない）か。
   const [restoredStale, setRestoredStale] = useState(false);
@@ -491,10 +492,16 @@ export function ReservePage() {
     //   （渡し済み＝handed の品がある）を取り消すと、サーバーは受け取っていない当選品だけを外して「受取済み」へ戻す
     //   （とれはんっ！ cancel_reservation・外した当選品の応募は「無効」）。受け取り済みの品まで取り消すように読める文言にしない。
     const hasHanded = !!myRes && myRes.status === 'pending' && myRes.items.some((it) => it.handed === true);
+    // 🔴 Rev299（テイトさん決定「無効にする」・とれはんっ！6 経由 2026-11-20）: 一部取り消しでは、同じ取り置きの
+    //   まだ抽選していない応募（pending）も無効になる（とれはんっ！ 0188 の cancel_reservation）。
+    //   抽選待ちの応募が無いときはその文を出さない＝持っていない応募まで消えるように読ませない。
+    const hasPendingEntry = hasHanded && !!myRes && myRes.lottery.some((e) => e.result === 'pending');
     if (!window.confirm(
-      hasHanded
-        ? '受け取っていない当選品を取り消しますか？（受け取り済みの品はそのままです）'
-        : 'この取り置きを取り消しますか？',
+      hasPendingEntry
+        ? '受け取っていない当選品を取り消しますか？\n抽選待ちの応募も無効になります。（受け取り済みの品はそのままです）'
+        : hasHanded
+          ? '受け取っていない当選品を取り消しますか？（受け取り済みの品はそのままです）'
+          : 'この取り置きを取り消しますか？',
     )) return;
     setCancelling(true);
     try {
@@ -511,7 +518,7 @@ export function ReservePage() {
         }
         if (after && after.status === 'collected') {
           setEditing(false);
-          setPartialCancelled(true);
+          setPartialCancelled({ voidedPending: hasPendingEntry });
           setMyRes(after);
           setMyResLoad('loaded');
           return;
@@ -754,7 +761,11 @@ export function ReservePage() {
                 </div>
               )}
               {isCollected && partialCancelled && (
-                <div className="note-box">受け取っていない当選品を取り消しました。受け取り済みの品はそのままです。</div>
+                <div className="note-box">
+                  {partialCancelled.voidedPending
+                    ? '受け取っていない当選品を取り消し、抽選待ちの応募を無効にしました。受け取り済みの品はそのままです。'
+                    : '受け取っていない当選品を取り消しました。受け取り済みの品はそのままです。'}
+                </div>
               )}
               {isCollected && <div className="note-box">この取り置きは受け取り済みです。</div>}
 
