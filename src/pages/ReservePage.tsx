@@ -557,6 +557,9 @@ export function ReservePage() {
         setEditError('この取り置きが見つかりませんでした。予約したときと同じ端末・ブラウザでお試しください。');
       } else if (msg.includes('lottery_item_locked')) {
         setEditError(serverDetail(msg, 'lottery_item_locked', '抽選の商品は個数を変更できません。'));
+        // Rev283（批判的チェック R2-3-4）: 読み直しと次の更新が並ぶと、古い読み直しの応答が新しい個数を
+        //   上書きする＝ほかの「読み直す」分岐と同じく編集を閉じてから読み直す。
+        setEditing(false);
         retryMyRes();
       } else if (msg.includes('item_not_in_reservation')) {
         setEditError('取り置きの内容が変わっています。最新の内容を読み直しましたので、もう一度お試しください。');

@@ -64,6 +64,13 @@ export function loadLastReservation(slug: string): SavedReservation | null {
     if (typeof v.reservation_id !== 'string' || typeof v.pickup_no !== 'number' || !Array.isArray(v.items)) {
       return null;
     }
+    // Rev283（批判的チェック R2-3-3）: 内訳も要素の形を見る＝崩れた要素が1つでもあると描画中に例外が出て、
+    //   そのブラウザではこのページが開かなくなっていた。崩れた要素だけ捨てる（受取番号ごと消さない）。
+    v.items = v.items.filter(
+      (e): e is ReservedItem =>
+        !!e && typeof e === 'object' && typeof e.key === 'string' && typeof e.name === 'string'
+        && Number.isFinite(e.price) && Number.isFinite(e.qty),
+    );
     // 0113: 備考は任意。**型が違えば黙って捨てる**（復元の失敗で受取番号ごと消さない）。
     if (typeof v.buyer_note !== 'string') delete v.buyer_note;
     // 0158: 抽選の控えも任意。形が崩れた要素だけ捨てる（受取番号ごと消さない）。

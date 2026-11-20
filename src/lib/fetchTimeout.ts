@@ -45,7 +45,10 @@ export function isTimeoutError(e: unknown): boolean {
   if (typeof e !== 'object' || e === null) return false;
   const o = e as { name?: unknown; message?: unknown };
   if (o.name === TIMEOUT_ERROR_NAME) return true;
-  return typeof o.message === 'string' && o.message.startsWith('TIMEOUT:');
+  // Rev283（批判的チェック R2-3-1）: postgrest-js は例外を `${name}: ${message}` の形で返し、api.ts が
+  //   それを素の Error に包み直す＝実際の文は "TimeoutError: TIMEOUT: …" で始まる。前方一致だけだと
+  //   一度も当たらず、取り消し・個数変更の「もう一度押してください」の案内が出ていなかった。
+  return typeof o.message === 'string' && /^(?:[A-Za-z]+: )?TIMEOUT:/.test(o.message);
 }
 
 /** `fetch` の第1引数から URL 文字列を取り出す（string / URL / Request のどれで来ても拾う）。 */

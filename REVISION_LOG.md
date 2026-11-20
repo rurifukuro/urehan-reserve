@@ -614,3 +614,18 @@ Rev181 を含む）を両ストアへ出す作業が続くこと。Rev156 が警
 - `npx tsc -p tsconfig.app.json --noEmit` 0。
 - 手元の HTTP サーバーで実測（Node 24 で `fetchTimeout.ts` を直接読み込み・制限 500ms）: 通常応答＝201・ヘッダー・本文とも保持／204＝空本文で返る／本文の途中で止まる応答＝**502ms で TimeoutError**／外からの中断＝AbortError のまま。**直す前の版は同じ止まる応答で 8 秒の打ち切りまで返らない**ことも確認。
 - push（GitHub Pages への公開）はしていない＝テイトさんの直接の承認待ち。
+
+## Rev283 — 予約ページの批判的チェック ラウンド2 是正（2026-11-20）
+
+指示: 批判的チェック収束ループ（2026-11-15「批判的チェックループの起動をお願い／これは私が止めてと言うまで止めなくていいよ」）のラウンド2 で、予約ページを担当した班③の指摘を裏取りして直した。サーバーには何も出していない（push・Web 公開は未実施＝テイトさんの承認待ち）。
+
+| ID | 段 | 起こりやすさ | 何が起きていたか | 根拠 | 是正 |
+|---|---|---|---|---|---|
+| R2-3-2 | B | 低（同じタブで URL の slug を書き換える／戻る・進むで2つの予約ページを行き来した時） | A で予約した後に同じタブで B を開くと、A の受取番号と取り消しボタンが B の見出しの下に残る。取り消しを押すと A の予約が消え、B の控えも消える | `src/App.tsx` の Route が `<ReservePage />` を使い回す／`src/pages/ReservePage.tsx` の読み込み effect に `saved` が無い時の初期化が無い | slug を key にした `KeyedReservePage` で包み、slug が変わったら作り直す |
+| R2-3-1 | C | 中（会場の回線が混むと普通に起きる） | タイムアウトの判定が一度も当たらず、取り消し・個数変更で「もう一度押してください」の案内が出ない | `src/lib/fetchTimeout.ts` の `startsWith('TIMEOUT:')`／postgrest-js が返す文は `TimeoutError: TIMEOUT: …`、`src/lib/api.ts` が `new Error(error.message)` で包み直す | 先頭の `名前: ` を許す正規表現にした（実測: `TimeoutError: TIMEOUT:` と `TIMEOUT:` は当たり、途中の `TIMEOUT:` は当たらない） |
+| R2-3-3 | C | 低（保存領域が壊れた・手で書き換えた時） | 控えの内訳に崩れた要素があると描画中に例外が出て、その slug のページが開かない | `src/lib/lastReservation.ts` が `Array.isArray(v.items)` しか見ていない（抽選の控えは要素ごとに見ている） | 内訳も要素ごとに形を見て、崩れた要素だけ捨てる（受取番号は残す） |
+| R2-3-4 | C | 低（`lottery_item_locked` の直後にすぐ更新を押し直した時） | 読み直しと次の更新が並び、古い読み直しの応答が新しい個数を画面上で上書きする（サーバーは正しい） | `src/pages/ReservePage.tsx` onUpdateQty の `lottery_item_locked` 分岐だけ `setEditing(false)` が無い | ほかの読み直し分岐と同じく編集を閉じてから読み直す |
+
+段は本体が裏取りの後に決めた（班は R2-3-2 を「重要」と出した。到達経路を App.tsx→ReservePage の effect→onCancel で確認し、S/A に至る条件が揃う＝ B）。
+検証: `npx tsc -b --noEmit` 0。UI の見た目は変わらない（文言の追加なし）。
+R2-3-5（申告文書の「個数」）は urehan 側の文書なので urehan の Rev284 で直す。
