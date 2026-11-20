@@ -412,6 +412,7 @@ body {
 }
 .site-footer p { margin: 0; }
 .site-footer a { color: var(--primary-dark); }
+.site-footer p.site-footer-privacy { margin-top: 8px; }
 
 /* 0158: 取り置き限定の抽選（予約ページ・完了画面）。文字色はコントラスト比 4.5 以上の値で選んだ（DS24）。 */
 .lottery-red-note {

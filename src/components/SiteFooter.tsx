@@ -16,6 +16,12 @@
  *    新しい画面／ルートを足したときは、ここへの結線も同じ Rev で行う。 */
 const CONTACT_MAIL = 'rurifukuro@gmail.com';
 
+/** 公開プライバシーポリシー（レジさぽっ！）。予約ページで受け取る情報（受取番号・端末に残す控え等）も
+ *  この文書の「予約ページの公開」節で扱っている＝予約ページ専用の別文書は作らない。
+ *  2026-11-20 テイトさん決定（批判的チェック R1 ⏳ Q3-1「フッターに足す」・Rev285）。
+ *  全画面に出るフッターに置くので、どの画面に着地しても読める。 */
+const PRIVACY_URL = 'https://rurifukuro.github.io/urehan/privacy.html';
+
 export function SiteFooter() {
   return (
     <footer className="site-footer">
@@ -25,6 +31,11 @@ export function SiteFooter() {
           {CONTACT_MAIL}
         </a>{' '}
         までご連絡ください。ご報告いただいた内容は原則24時間以内に確認し、不適切と判断したものを削除します。
+      </p>
+      <p className="muted small site-footer-privacy">
+        <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+          プライバシーポリシー
+        </a>
       </p>
     </footer>
   );
