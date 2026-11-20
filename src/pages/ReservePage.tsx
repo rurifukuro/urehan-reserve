@@ -653,7 +653,8 @@ export function ReservePage() {
     return (
       <div className="page">
         <div className="card">
-          <div className="brand">🎫 取り置き完了</div>
+          {/* 批判的チェック R1 S3-6（Rev281）: 取り消し後に「取り置き完了」と出さない */}
+          <div className="brand">{isCancelled ? '🎫 取り置き（取り消し済み）' : '🎫 取り置き完了'}</div>
           {isCancelled ? (
             <>
               <div className="cancelled-box">

@@ -81,14 +81,28 @@ export function timeoutFetch(ms: number = RPC_TIMEOUT_MS): typeof fetch {
     // urlOfRequest は将来パス別の上限を入れるときのフック（現状は単一上限なので参照だけ）。
     void urlOfRequest(input);
 
-    return fetch(input, { ...(init ?? {}), signal: ctrl.signal })
-      .catch((e: unknown) => {
+    // 批判的チェック R1 S3-7（Rev281）: 制限時間は「本文を読み終えるまで」に掛ける。
+    //   以前は応答ヘッダーが届いた時点で timer を外していた＝本文の受信が止まると（回線が途中で詰まる等）
+    //   supabase-js の res.json()/text() が無期限に待ち、画面が「送信中…」のまま戻らなかった。
+    //   本文はここで読み切って新しい Response に詰め直す（RPC の JSON は小さい＝全部読んでも負担は無い）。
+    return (async (): Promise<Response> => {
+      try {
+        const res = await fetch(input, { ...(init ?? {}), signal: ctrl.signal });
+        const buf = await res.arrayBuffer();
+        // 204/205/304 は本文を持てない（new Response が TypeError を投げる）＝null で詰める。
+        const nullBody = res.status === 204 || res.status === 205 || res.status === 304;
+        return new Response(nullBody ? null : buf, {
+          status: res.status,
+          statusText: res.statusText,
+          headers: res.headers,
+        });
+      } catch (e: unknown) {
         if (timedOut) throw new TimeoutError(ms);
         throw e;
-      })
-      .finally(() => {
+      } finally {
         clearTimeout(timer);
         if (external) external.removeEventListener('abort', onExternalAbort);
-      });
+      }
+    })();
   };
 }
