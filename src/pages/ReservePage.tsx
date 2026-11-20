@@ -148,6 +148,8 @@ export function ReservePage() {
   const [orderedItems, setOrderedItems] = useState<ReservedItem[]>([]); // 確定した予約内容（結果表示用）
   const [cancelled, setCancelled] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  // Rev298: 渡し済みの品がある取り置きを取り消したら、受け取っていない当選品だけが外れて「受取済み」へ戻った（とれはんっ！ 側の cancel_reservation）。
+  const [partialCancelled, setPartialCancelled] = useState(false);
   const [password, setPassword] = useState('');
   // 保存されていた受取番号が TTL 超過（＝別イベントで使い回された slug かもしれない）か。
   const [restoredStale, setRestoredStale] = useState(false);
@@ -485,11 +487,35 @@ export function ReservePage() {
 
   const onCancel = async () => {
     if (!result) return;
-    if (!window.confirm('この取り置きを取り消しますか？')) return;
+    // 🔴 Rev298（テイトさん 2026-11-20「未渡しの当選品だけ外す」）: 受け取り済みの取り置きに当選品が足されて「未受取」へ戻った行
+    //   （渡し済み＝handed の品がある）を取り消すと、サーバーは受け取っていない当選品だけを外して「受取済み」へ戻す
+    //   （とれはんっ！ cancel_reservation・外した当選品の応募は「無効」）。受け取り済みの品まで取り消すように読める文言にしない。
+    const hasHanded = !!myRes && myRes.status === 'pending' && myRes.items.some((it) => it.handed === true);
+    if (!window.confirm(
+      hasHanded
+        ? '受け取っていない当選品を取り消しますか？（受け取り済みの品はそのままです）'
+        : 'この取り置きを取り消しますか？',
+    )) return;
     setCancelling(true);
     try {
       const ok = await cancelReservation(result.reservation_id, installId);
       if (ok) {
+        // 🔴 Rev298: 取り消しの結果を読み直して、一部だけ外れた（status が collected に戻った）かを確かめる。
+        //   ここで控えを消すと受取番号が出なくなる＝受け取り済みの品が残っているのに「取り消し済み」と出てしまう。
+        //   サーバーがまだ旧い版（全部取り消す）なら cancelled が返る＝下の従来の扱いになる。読めなかったときも従来どおり。
+        let after: MyReservation | null = null;
+        try {
+          after = await getMyReservation(slug, result.reservation_id, installId);
+        } catch {
+          after = null;
+        }
+        if (after && after.status === 'collected') {
+          setEditing(false);
+          setPartialCancelled(true);
+          setMyRes(after);
+          setMyResLoad('loaded');
+          return;
+        }
         clearLastReservation(slug); // Rev12: 取り消した予約の番号は再表示しない
         setCancelled(true);
         setEditing(false);
@@ -726,6 +752,9 @@ export function ReservePage() {
                 <div className="note-box">
                   この端末・ブラウザでは最新の状態（抽選の結果など）を確認できませんでした。下は予約したときの控えです。
                 </div>
+              )}
+              {isCollected && partialCancelled && (
+                <div className="note-box">受け取っていない当選品を取り消しました。受け取り済みの品はそのままです。</div>
               )}
               {isCollected && <div className="note-box">この取り置きは受け取り済みです。</div>}
 
