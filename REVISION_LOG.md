@@ -597,6 +597,7 @@ Rev181 を含む）を両ストアへ出す作業が続くこと。Rev156 が警
 ### Web 公開
 
 - **未実施**（`main` への push で公開＝WEB9・許可制）。push もしていない。
+- → 2026-11-09 に公開済み（urehan Rev261・本番バンドルとのバイト一致を確認済み）。Rev287 で追記（批判的チェック ラウンド3 C-1）。
 
 ## Rev281 — 取り消し後の見出しと、本文受信中の時間制限（批判的チェック ラウンド1 是正・2026-11-20）
 
@@ -621,7 +622,7 @@ Rev181 を含む）を両ストアへ出す作業が続くこと。Rev156 が警
 
 | ID | 段 | 起こりやすさ | 何が起きていたか | 根拠 | 是正 |
 |---|---|---|---|---|---|
-| R2-3-2 | B | 低（同じタブで URL の slug を書き換える／戻る・進むで2つの予約ページを行き来した時） | A で予約した後に同じタブで B を開くと、A の受取番号と取り消しボタンが B の見出しの下に残る。取り消しを押すと A の予約が消え、B の控えも消える | `src/App.tsx` の Route が `<ReservePage />` を使い回す／`src/pages/ReservePage.tsx` の読み込み effect に `saved` が無い時の初期化が無い | slug を key にした `KeyedReservePage` で包み、slug が変わったら作り直す |
+| R2-3-2 | B | 低（同じタブで URL の slug を書き換える／戻る・進むで2つの予約ページを行き来した時） | A で予約した後に同じタブで B を開くと、A の受取番号と取り消しボタンが B の見出しの下に残る。取り消しを押すと A の予約が消える（A の控えは残り、次に A を開いた時に取り消し済みとして出てから消える＝Rev287 で訂正。当初は「B の控えも消える」と書いていたが、B の控えはもともと無い） | `src/App.tsx` の Route が `<ReservePage />` を使い回す／`src/pages/ReservePage.tsx` の読み込み effect に `saved` が無い時の初期化が無い | slug を key にした `KeyedReservePage` で包み、slug が変わったら作り直す |
 | R2-3-1 | C | 中（会場の回線が混むと普通に起きる） | タイムアウトの判定が一度も当たらず、取り消し・個数変更で「もう一度押してください」の案内が出ない | `src/lib/fetchTimeout.ts` の `startsWith('TIMEOUT:')`／postgrest-js が返す文は `TimeoutError: TIMEOUT: …`、`src/lib/api.ts` が `new Error(error.message)` で包み直す | 先頭の `名前: ` を許す正規表現にした（実測: `TimeoutError: TIMEOUT:` と `TIMEOUT:` は当たり、途中の `TIMEOUT:` は当たらない） |
 | R2-3-3 | C | 低（保存領域が壊れた・手で書き換えた時） | 控えの内訳に崩れた要素があると描画中に例外が出て、その slug のページが開かない | `src/lib/lastReservation.ts` が `Array.isArray(v.items)` しか見ていない（抽選の控えは要素ごとに見ている） | 内訳も要素ごとに形を見て、崩れた要素だけ捨てる（受取番号は残す） |
 | R2-3-4 | C | 低（`lottery_item_locked` の直後にすぐ更新を押し直した時） | 読み直しと次の更新が並び、古い読み直しの応答が新しい個数を画面上で上書きする（サーバーは正しい） | `src/pages/ReservePage.tsx` onUpdateQty の `lottery_item_locked` 分岐だけ `setEditing(false)` が無い | ほかの読み直し分岐と同じく編集を閉じてから読み直す |
@@ -652,3 +653,18 @@ R2-3-5（申告文書の「個数」）は urehan 側の文書なので urehan �
 - GitHub Actions「Deploy to GitHub Pages」run 44663533586 が success（36 秒）。公開中のバンドル `assets/index-D5ntaiXT.js` に「取り置き（取り消し済み）」と `arrayBuffer` が入り、「プライバシーポリシー」は入っていない（Rev285 未公開）ことを確認した。
 
 検証: `npx tsc -b --noEmit` 0。
+
+## Rev287 — 批判的チェック ラウンド3 の是正（取り消しが通らなかった時の読み直し・README の RPC 表と取得情報・記録 2 件の訂正・2026-11-20）
+
+指示: 批判的チェック収束ループ（2026-11-15「批判的チェックループの起動をお願い／これは私が止めてと言うまで止めなくていいよ」）のラウンド3 で、班C（予約ページと文書）の指摘を裏取りして直した。ラウンド全体の件数と表は urehan Rev286 の節が正。push・Web 公開は未実施（テイトさんの承認待ち）。
+
+| ID | 段 | 起こりやすさ | 何が起きていたか | 根拠 | 是正 |
+|---|---|---|---|---|---|
+| C-3 | C | 低（ページを開いたまま、売り手が受取済みにした後で「取り消す」を押した時） | 取り消しが false でも画面を読み直さないので、「取り置き完了」と「取り消す」のまま残り、押すたびに同じ alert が出る。「受け取り済みです」の表示も出ない | `src/pages/ReservePage.tsx` onCancel の false 分岐／とれはんっ！ `supabase/migrations/0019_reservations.sql:192-197`（`status <> 'collected'` なら取り消し済みでも true） | false の時も `retryMyRes()` で読み直す。通信失敗の文言に「少し待ってからもう一度お試しください」を足した（小さな UI 変更）。alert の「受取済みの可能性」は、false になるのが受取済みか予約が見つからない時だけなので事実に合う＝残した |
+| C-1 | D | 中（文書を読む人だけ） | Rev252 の「Web 公開」が「未実施」のまま | 本ファイル Rev252 の「Web 公開」節／urehan `docs/PROJECT_DIGEST.md`・urehan Rev261 | Rev252 の節に公開済みの追記を足した |
+| C-2 | D | 低（記録だけ） | Rev283 の R2-3-2 で「B の控えも消える」と書いたが、B の控えはもともと無い。残るのは A の控えで、次に A を開いた時に取り消し済みとして出てから消える | `src/pages/ReservePage.tsx` の onCancel（取り消した slug の控えだけ消す）と読み込み effect（`status === 'cancelled'` で控えを消す） | Rev283 の表の文を訂正した |
+| C-5 | D | 中（文書を読む人だけ） | README の RPC 表が 7 引数のままで、抽選・自分の予約・個数修正の 3 本が無い。取得する個人情報が「ニックネームのみ」（実装は備考も送る） | `src/lib/api.ts` の `rpc(` 6 本／`src/pages/ReservePage.tsx` の `SHOW_BUYER_NOTE = true` | RPC 表を 6 本・9 引数に、取得情報を「ニックネームと備考（どちらも任意）」に直した |
+
+- 訂正: urehan Rev286 の表の C-3 の行は「売り手が取り消した／購入権の抽選に落ちて自動で取り消された時」に false になると書いたが、サーバーは取り消し済みの行にも true を返す（上の根拠）。起きるのは「受取済み」か「予約が見つからない」時。次のラウンドの urehan 側の節でも訂正する。
+- 検証: `npx tsc -b --noEmit` エラー 0。
+- push・Web 公開はしていない。

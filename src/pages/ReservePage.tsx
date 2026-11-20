@@ -485,7 +485,11 @@ export function ReservePage() {
         setEditing(false);
         retryMyRes(); // 0158: 抽選の応募も無効になる＝結果の表示を読み直す（「抽選待ち」のまま残さない）
       } else {
+        // 🔴 Rev287（批判的チェック ラウンド3 C-3）: false は「受取済み」か「予約が見つからない」
+        //   （cancel_reservation は status <> 'collected' の行なら取り消し済みでも true を返す＝とれはんっ！ 0019）。
+        //   読み直さないと「取り消す」のまま残り、押すたびに同じ alert になる＝最新の状態を読み直す。
         window.alert('取り消せませんでした（すでに受取済みの可能性があります）。');
+        retryMyRes();
       }
     } catch (e) {
       // 🔴 Rev84（班E 重要2）: タイムアウトは再試行で通ることが多い。取り消し自体は
@@ -493,7 +497,7 @@ export function ReservePage() {
       window.alert(
         isTimeoutError(e)
           ? '通信が混み合って応答がありません。少し待ってからもう一度お試しください。'
-          : '取り消しに失敗しました。',
+          : '取り消しに失敗しました。少し待ってからもう一度お試しください。',
       );
     } finally {
       setCancelling(false);
