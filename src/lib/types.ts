@@ -83,6 +83,9 @@ export interface MyLotteryEntry {
 /** 取り置きの商品の行。抽選の当選分は `lottery` に種類が入る（個数の修正では触れない印）。 */
 export interface MyReservationItem extends ReservedItem {
   lottery?: LotteryKind;
+  /** Rev297（A4-2）: 渡し済みの行（とれはんっ！ 0188 が当選品を足すとき、既にある品に付ける）。
+   *  判定は `=== true` だけ。個数は直せない（サーバーも handed_item_locked で弾く）。合計（total_price）には含まれたまま。 */
+  handed?: boolean;
 }
 
 export type ReservationStatus = 'pending' | 'collected' | 'cancelled';

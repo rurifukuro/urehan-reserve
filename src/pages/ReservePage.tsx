@@ -521,8 +521,10 @@ export function ReservePage() {
   };
 
   // ── 0158: 完了画面の個数の修正 ──────────────────────────
-  /** 個数を直せない行＝抽選の当選分（lottery の印あり）と、今は抽選の商品になっている key（サーバーも lottery_item_locked で弾く）。 */
-  const isLockedLine = (it: MyReservationItem) => !!it.lottery || lotteryByKey.has(it.key);
+  /** 個数を直せない行＝抽選の当選分（lottery の印あり）と、今は抽選の商品になっている key（サーバーも lottery_item_locked で弾く）。
+   *  Rev297（A4-2）: 渡し済みの行（handed）も直せない（サーバーは handed_item_locked で弾く）。 */
+  const isLotteryLine = (it: MyReservationItem) => !!it.lottery || lotteryByKey.has(it.key);
+  const isLockedLine = (it: MyReservationItem) => isLotteryLine(it) || it.handed === true;
 
   /** 修正のステッパー上限。カタログに在る商品は買い手の上限（limitPerPerson・無ければ 99）、ただし今の個数は下回らない。
    *  カタログから消えた商品は今の個数まで（＝減らすだけ。増やすとサーバーが item_not_in_catalog で弾く）。
@@ -579,6 +581,11 @@ export function ReservePage() {
         setEditError(serverDetail(msg, 'lottery_item_locked', '抽選の商品は個数を変更できません。'));
         // Rev283（批判的チェック R2-3-4）: 読み直しと次の更新が並ぶと、古い読み直しの応答が新しい個数を
         //   上書きする＝ほかの「読み直す」分岐と同じく編集を閉じてから読み直す。
+        setEditing(false);
+        retryMyRes();
+      } else if (msg.includes('handed_item_locked')) {
+        // Rev297（A4-2）: 渡し済みの品は個数を直せない＝抽選の行と同じく編集を閉じて最新の状態を読み直す。
+        setEditError(serverDetail(msg, 'handed_item_locked', '受け取り済みの商品は個数を変更できません。'));
         setEditing(false);
         retryMyRes();
       } else if (msg.includes('item_not_in_reservation')) {
@@ -658,6 +665,11 @@ export function ReservePage() {
       ? live.lottery.some((e) => e.kind === 'purchase' && e.result === 'pending')
       : orderedLottery.some((e) => e.kind === 'purchase');
     const canEdit = !!live && live.status === 'pending' && !isCancelled && live.items.some((it) => !isLockedLine(it));
+    // Rev297（A4-2）: 渡し済みの品の代金（合計 total_price には含まれたまま＝ブースで払うのは残り）。
+    const handedTotal = live
+      ? live.items.reduce((s, it) => (it.handed === true ? s + it.price * it.qty : s), 0)
+      : 0;
+    const showUnpaid = !!live && live.status === 'pending' && !isCancelled && live.items.some((it) => it.handed === true);
 
     const lotteryList = lotteryRows.length > 0 ? (
       <>
@@ -726,7 +738,11 @@ export function ReservePage() {
                         return (
                           <li key={it.key} className="item item-locked">
                             <div className="item-main">
-                              <span className="item-name"><span className="lottery-badge">抽選</span>{it.name}</span>
+                              <span className="item-name">
+                                {isLotteryLine(it) ? <span className="lottery-badge">抽選</span> : null}
+                                {it.handed === true ? <span className="handed-badge">受取済み</span> : null}
+                                {it.name}
+                              </span>
                               <span className="item-price">×{it.qty}</span>
                             </div>
                           </li>
@@ -763,8 +779,11 @@ export function ReservePage() {
                       );
                     })}
                   </ul>
-                  {(lotteryRows.length > 0 || live.items.some((it) => isLockedLine(it))) && (
+                  {(lotteryRows.length > 0 || live.items.some((it) => isLotteryLine(it))) && (
                     <p className="lottery-red-note">{LOTTERY_NO_EDIT_NOTE}</p>
+                  )}
+                  {live.items.some((it) => it.handed === true) && (
+                    <p className="muted small">※ 受け取り済みの商品は個数を直せません。</p>
                   )}
                   <p className="muted small">※ 0 にした商品は取り置きから外れます。個数の上限は送信時にあらためて確認します。</p>
                   {editError ? <div className="error-box">{editError}</div> : null}
@@ -784,6 +803,7 @@ export function ReservePage() {
                       <li key={it.key}>
                         <span className="s-name">
                           {it.lottery ? <span className="lottery-badge">当選</span> : null}
+                          {it.handed === true ? <span className="handed-badge">受取済み</span> : null}
                           {it.name}
                         </span>
                         <span className="s-qty">×{it.qty}</span>
@@ -796,6 +816,12 @@ export function ReservePage() {
                     <span>合計</span>
                     <span className="total-amount">{yen(shownTotal)}</span>
                   </div>
+                  {showUnpaid && (
+                    <div className="total-row">
+                      <span>未払い（受け取り済みの分を除く）</span>
+                      <span className="total-amount">{yen(Math.max(0, shownTotal - handedTotal))}</span>
+                    </div>
+                  )}
                   {hasPendingPurchase && <p className="muted small">※ 抽選の当選分は別途（当選すると取り置きに加わります）。</p>}
                   {editDone && <p className="muted small">個数を更新しました。</p>}
                   {editError ? <div className="error-box">{editError}</div> : null}

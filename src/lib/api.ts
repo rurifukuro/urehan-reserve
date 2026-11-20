@@ -220,6 +220,7 @@ function normalizeItems(v: unknown): MyReservationItem[] {
       qty: num(raw.qty) ?? 0,
     };
     if (raw.lottery === 'purchase' || raw.lottery === 'bonus') it.lottery = raw.lottery;
+    if (raw.handed === true) it.handed = true;   // Rev297（A4-2）: 渡し済みの印は表示と個数修正の鍵に使う＝落とさない
     out.push(it);
   }
   return out;

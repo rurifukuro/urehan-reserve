@@ -433,6 +433,19 @@ body {
   line-height: 1.7;
   vertical-align: 1px;
 }
+/* Rev297（A4-2）: 渡し済みの印。抽選の朱色と見分けるため灰色。 */
+.handed-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #5f6368; /* 白文字で 6.0 */
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.7;
+  vertical-align: 1px;
+}
 .item-lottery { flex-wrap: wrap; }
 .item-lottery .item-main { flex: 1 1 55%; }
 .item-lottery .lottery-action { order: 1; flex: none; }
