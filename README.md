@@ -14,6 +14,7 @@
 
 - `/#/r/<slug>` … 取り置きページ。お品書き（単品＋セット）を表示 → 個数を選ぶ → ニックネーム（任意）→
   「取り置きを予約する」で `create_reservation` を呼び、**受取番号**を発行・表示する。
+  - 予約後 … 個数の修正・取り消し・抽選の結果・渡し済みの行の固定表示（灰色で直せない）。
 - `/` … slug 無しの案内ページ（個別URLからアクセスする旨）。
 
 ## 使う RPC（0019 で新設・0062／0113／0158／0163 で `create_reservation` を差し替え・正は `src/lib/api.ts`）
@@ -25,7 +26,7 @@
 | `cancel_reservation(p_reservation_id, p_installation_id, p_now)` | 本人キャンセル（installation_id 照合・受取済みは不可） |
 | `get_reservation_lottery_public(p_slug)` | 予約ページに出す抽選の設定（0158・応募数は返さない） |
 | `get_my_reservation(p_slug, p_reservation_id, p_installation_id)` | 自分の予約の最新状態（取り消し・受取済み・抽選の結果）（0158） |
-| `update_reservation_qty(p_slug, p_reservation_id, p_installation_id, p_items)` | 予約者による個数の修正（0158・抽選の当選分は直せない） |
+| `update_reservation_qty(p_slug, p_reservation_id, p_installation_id, p_items)` | 予約者による個数の修正（0158・抽選の当選分は直せない）。**0188 を適用すると渡し済みの行も `handed_item_locked` で拒む＝0188 は未適用（時期は新版の公開後）** |
 
 ## ローカル開発
 
